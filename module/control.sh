@@ -16,7 +16,7 @@ STATE="$MODDIR/state"
 . "$MODDIR/lib/policy.sh"
 # Serialize activation, commit and recovery, including watchdog requests.
 case "${1:-}" in
- activate|commit|keep-verified|rollback|rollback-trial|rollback-health) lock_lifecycle;;
+ activate|commit|confirm|forget|keep-verified|rollback|rollback-trial|rollback-health) lock_lifecycle;;
 esac
 quiesce_radio() {
  cmd bluetooth_manager disable >/dev/null 2>&1 || return 1
@@ -153,7 +153,7 @@ rollback() (
   qhs_features false
   "$BB" sh "$MODDIR/qhs-nvm.sh" finish-remove
  fi
- rm -f "$STATE/active" "$STATE/experiment-unverified"
+ rm -f "$STATE/active" "$STATE/experiment-unverified" "$STATE/trial-deadline"
  check_inputs
  : > "$STATE/mounts.tsv"
  # Keep recovery armed until owned NVM + running controller + native cleanup
@@ -198,6 +198,7 @@ case "${1:-status}" in
   if dumpsys bluetooth_manager | "$BB" awk '/^  State:/ {print $2}' | grep -qx ON;then echo 1 > "$STATE/radio-on";else echo 0 > "$STATE/radio-on";fi
   save_properties
   token=$(cat /proc/sys/kernel/random/uuid);echo "$token" > "$STATE/armed"
+  echo $(( $(date +%s) + trial_seconds )) > "$STATE/trial-deadline"
   "$BB" setsid "$BB" sh "$MODDIR/watchdog.sh" "$MODDIR" "$trial_seconds" "$token" 9>&- > "$STATE/watchdog.log" 2>&1 < /dev/null &
   echo $! > "$STATE/watchdog.pid"
   trap 'rollback' HUP INT TERM
@@ -295,9 +296,36 @@ case "${1:-status}" in
   keep_session
   rm -f "$STATE/experiment-unverified"
   log 'kept current experimental process; automatic boot activation stays disabled';;
+ confirm)
+  # The owner heard the codec working: keep this session and let boot activation reuse it.
+  [ -f "$STATE/active" ] || fail 'not active; activate first, then confirm while audio plays'
+  touch "$STATE/hci-and-audio-verified"
+  keep_session
+  rm -f "$STATE/experiment-unverified" "$STATE/trial-deadline" "$MODDIR/.no-auto"
+  mkdir -p "$MODDIR/proofs"
+  cp "$MODDIR/payloads.sha256" "$MODDIR/proofs/verified-payloads.sha256.tmp"
+  mv -f "$MODDIR/proofs/verified-payloads.sha256.tmp" "$MODDIR/proofs/verified-payloads.sha256"
+  printf '{"schema":1,"source":"user-confirmed","confirmed_at":%s,"scope":"Owner listened through the connected headset and confirmed playback with this payload generation."}\n' "$(date +%s)" > "$MODDIR/proofs/audio-verification.json"
+  log 'kept by user confirmation; this payload generation will auto-activate after reboot';;
+ forget)
+  rm -f "$MODDIR/proofs/verified-payloads.sha256" "$MODDIR/proofs/audio-verification.json"
+  log 'user confirmation cleared; boot activation disabled until confirmed again';;
+ state)
+  # Read-only lifecycle summary for the settings app.
+  st_active=false;st_armed=false;st_pending=false;st_verified=false;st_auto=true;st_left=0
+  [ ! -f "$STATE/active" ] || st_active=true
+  [ ! -f "$STATE/armed" ] || st_armed=true
+  if recovery_pending;then st_pending=true;fi
+  if [ -f "$MODDIR/proofs/verified-payloads.sha256" ] && "$BB" cmp -s "$MODDIR/payloads.sha256" "$MODDIR/proofs/verified-payloads.sha256";then st_verified=true;fi
+  [ ! -e "$MODDIR/.no-auto" ] || st_auto=false
+  if [ "$st_armed" = true ] && [ -f "$STATE/trial-deadline" ];then
+   st_left=$(( $(cat "$STATE/trial-deadline") - $(date +%s) ));[ "$st_left" -ge 0 ] || st_left=0
+  fi
+  printf '{"active":%s,"trial_armed":%s,"trial_seconds_left":%s,"recovery_pending":%s,"user_verified":%s,"boot_auto":%s}\n' \
+   "$st_active" "$st_armed" "$st_left" "$st_pending" "$st_verified" "$st_auto";;
  rollback) rollback;;
  rollback-trial|rollback-health)
   [ "$#" = 2 ] || fail 'watcher recovery requires a generation token'
   rollback "${1#rollback-}" "$2";;
- *) fail 'usage: control.sh status|preflight|activate|commit|rollback';;
+ *) fail 'usage: control.sh status|state|preflight|activate|commit|confirm|forget|rollback';;
 esac

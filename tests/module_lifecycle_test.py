@@ -691,6 +691,44 @@ else:
         self.assertTrue((self.state / "armed").exists())
         self.assertTrue((self.state / "experiment-unverified").exists())
 
+    def control_case(self, command):
+        # Run one control.sh case arm with host stubs; no Android commands are reached.
+        body = CONTROL.split("\n " + command + ")\n", 1)[1].split(";;\n", 1)[0]
+        return "log() { echo \"$*\"; }\ncase " + command + " in " + command + ")\n" + body + ";;\nesac\n"
+
+    def test_user_confirmation_keeps_session_and_enables_boot_activation(self):
+        (self.state / "active").touch()
+        (self.state / "armed").write_text("trial\n")
+        (self.state / "trial-deadline").write_text("1\n")
+        (self.d / ".no-auto").touch()
+        (self.d / "payloads.sha256").write_text("abc  patched-libbluetooth_jni.so\n")
+        self.run_shell("keep_session() { rm -f \"$STATE/armed\"; }\n" + self.control_case("confirm"))
+        self.assertFalse((self.state / "armed").exists())
+        self.assertFalse((self.d / ".no-auto").exists())
+        self.assertTrue((self.state / "hci-and-audio-verified").exists())
+        self.assertEqual((self.d / "proofs/verified-payloads.sha256").read_text(), "abc  patched-libbluetooth_jni.so\n")
+        self.assertEqual(json.loads((self.d / "proofs/audio-verification.json").read_text())["source"], "user-confirmed")
+        state = json.loads(self.run_shell(self.control_case("state")).stdout)
+        self.assertEqual(state, {"active": True, "trial_armed": False, "trial_seconds_left": 0,
+                                 "recovery_pending": True, "user_verified": True, "boot_auto": True})
+        self.run_shell(self.control_case("forget"))
+        self.assertFalse((self.d / "proofs/verified-payloads.sha256").exists())
+
+    def test_user_confirmation_requires_an_active_session(self):
+        (self.d / "payloads.sha256").write_text("abc  x\n")
+        self.run_shell("keep_session() { touch \"$MODDIR/kept\"; }\n" + self.control_case("confirm"), ok=False)
+        self.assertFalse((self.d / "kept").exists())
+        self.assertFalse((self.d / "proofs").exists())
+
+    def test_state_reports_trial_time_left(self):
+        (self.state / "active").touch()
+        (self.state / "armed").write_text("trial\n")
+        (self.state / "trial-deadline").write_text(str(int(__import__("time").time()) + 600) + "\n")
+        state = json.loads(self.run_shell(self.control_case("state")).stdout)
+        self.assertTrue(state["trial_armed"])
+        self.assertFalse(state["user_verified"])
+        self.assertTrue(590 <= state["trial_seconds_left"] <= 600)
+
     def test_stale_dsp_request_is_retired_without_device_operations(self):
         request = self.state / "dsp-trial.request"
         request.write_text("previous-boot deadbeef /untrusted/path\n")

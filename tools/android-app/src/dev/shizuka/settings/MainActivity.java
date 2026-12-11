@@ -46,7 +46,7 @@ public final class MainActivity extends AppCompatActivity {
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
     private final Handler ui = new Handler(Looper.getMainLooper());
     private JSONObject snapshot = new JSONObject(), controls = new JSONObject();
-    private JSONObject playback = new JSONObject(), availability = new JSONObject();
+    private JSONObject playback = new JSONObject(), availability = new JSONObject(), lifecycle = new JSONObject();
     private ToolbarLayout toolbar;
     private SettingsFragment fragment;
     private String page = "home", error, errorKind, notice, archiveToSave;
@@ -86,7 +86,7 @@ public final class MainActivity extends AppCompatActivity {
         api.bind(intent.getStringExtra("shizuka_socket"));
         error = null; errorKind = null; notice = null; refreshing = false;
         snapshot = new JSONObject(); controls = new JSONObject(); playback = new JSONObject();
-        availability = new JSONObject(); updatedAt = 0; render(); refresh(true);
+        availability = new JSONObject(); lifecycle = new JSONObject(); updatedAt = 0; render(); refresh(true);
     }
     @Override protected void onResume() { super.onResume(); resumed = true; ui.postDelayed(poll, 4000); }
     @Override protected void onPause() { resumed = false; ui.removeCallbacks(poll); super.onPause(); }
@@ -120,10 +120,11 @@ public final class MainActivity extends AppCompatActivity {
         refreshing = true;
         final long requestGeneration = api.generation();
         workers.execute(() -> {
-            JSONObject fresh = null, caps = null, playing = null, possible = null;
+            JSONObject fresh = null, caps = null, playing = null, possible = null, life = null;
             String failed = null, failedKind = null;
             try {
                 fresh = api.json("status", 20);
+                try { life = api.json("control", 20, "state"); } catch (Exception ignored) { }
                 if (full || controls.length() == 0) {
                     caps = api.json("config", 20, "tuning", "capabilities");
                     try { possible = api.json("config", 20, "tuning", "availability"); } catch (Exception ignored) { }
@@ -133,7 +134,7 @@ public final class MainActivity extends AppCompatActivity {
                     catch (Exception e) { playing = object("available", false, "error", clean(e)); }
                 }
             } catch (Exception e) { failed = clean(e); failedKind = e instanceof RootApi.Unavailable ? ((RootApi.Unavailable)e).kind : "connection"; }
-            final JSONObject a = fresh, b = caps, c = playing, d = possible;
+            final JSONObject a = fresh, b = caps, c = playing, d = possible, f = life;
             final String message = failed, kind = failedKind;
             ui.post(() -> {
                 if (isDestroyed() || requestGeneration != api.generation()) return;
@@ -146,6 +147,7 @@ public final class MainActivity extends AppCompatActivity {
                 if (a != null) { snapshot = a; updatedAt = System.currentTimeMillis(); }
                 if (b != null) controls = b;
                 if (d != null) availability = d;
+                if (f != null) lifecycle = f;
                 if (c != null) { playback = c; readSelectedPlayback(); }
                 render();
             });
@@ -288,6 +290,46 @@ public final class MainActivity extends AppCompatActivity {
                 : "Request sent. Android has not yet confirmed the selected playback preference.";
         });
     }
+    private String lifecycleSummary() {
+        if (lifecycle.length() == 0) return "Checking module state";
+        if (lifecycle.optBoolean("active")) {
+            if (lifecycle.optBoolean("trial_armed")) {
+                int left = lifecycle.optInt("trial_seconds_left", 0);
+                return "Active · trial, stock restores in " + (left >= 60 ? (left / 60) + " min" : left + " s") + " unless kept";
+            }
+            return "Active · kept" + (lifecycle.optBoolean("user_verified") ? " · auto-activates on boot" : "");
+        }
+        if (lifecycle.optBoolean("recovery_pending")) return "Recovery pending · activate to repair";
+        return "Inactive (stock Bluetooth)" + (lifecycle.optBoolean("user_verified") && lifecycle.optBoolean("boot_auto") ? " · confirmed earlier, will start on boot" : "");
+    }
+    private void activateNow() {
+        new AlertDialog.Builder(this).setTitle("Activate aptX Adaptive?")
+            .setMessage("Bluetooth and audio restart (about a minute). Keep your headset on and reconnect if it drops. If you have not confirmed this build before, it runs as a 15-minute trial.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Activate", (d, w) -> perform("Activating aptX Adaptive", () -> {
+                JSONObject before = api.json("control", 20, "state");
+                if (before.optBoolean("recovery_pending")) { api.call("control", 180, "rollback"); Thread.sleep(8000); }
+                api.call("control", 180, "activate", "900");
+                JSONObject after = api.json("control", 20, "state");
+                if (after.optBoolean("user_verified")) {
+                    api.call("control", 60, "keep-verified");
+                    return "aptX Adaptive patches are active and kept.";
+                }
+                return "Active for a 15-minute trial. Play audio; if aptX Adaptive works, tap \u201cIt works \u2014 keep it active\u201d.";
+            })).show();
+    }
+    private void confirmWorking() {
+        new AlertDialog.Builder(this).setTitle("Keep aptX Adaptive active?")
+            .setMessage("Use this after you have heard aptX Adaptive playing. It stops the trial rollback and marks this module build as working, so it also activates automatically after reboot. Restore stock session or \u201cStop auto-activation\u201d undo it.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Keep active", (d, w) -> perform("Keeping current session", () -> {
+                api.call("control", 60, "confirm");
+                return "Kept. This build will auto-activate after reboot.";
+            })).show();
+    }
+    private void forgetConfirmation() {
+        perform("Clearing confirmation", () -> { api.call("control", 20, "forget"); return "Auto-activation on boot is off. The current session is unchanged."; });
+    }
     private void capture(int duration) {
         if (capturing) { toast("A diagnostic capture is already running."); return; }
         capturing = true; notice = "Capturing DSP logs for " + duration + " seconds…"; render();
@@ -396,6 +438,13 @@ public final class MainActivity extends AppCompatActivity {
         private void home(PreferenceScreen screen) {
             String route = host.snapshot.optJSONObject("route") == null ? "Checking connection" : host.snapshot.optJSONObject("route").optString("transport", "Unknown route");
             tips(screen, host.connectionName(), host.codecSummary() + "\n" + route + (host.device().optBoolean("stream_started") ? " · Playing" : " · Idle"));
+            PreferenceCategory codec = category(screen, "aptX Adaptive");
+            JSONObject life = host.lifecycle;
+            row(codec, "Module state", host.lifecycleSummary(), null);
+            boolean active = life.optBoolean("active");
+            row(codec, active ? "Re-activate aptX Adaptive" : "Activate aptX Adaptive", "Patch Bluetooth now (restarts Bluetooth and audio)", host::activateNow).setEnabled(!host.working);
+            if (active && life.optBoolean("trial_armed"))
+                row(codec, "It works \u2014 keep it active", "Stop the trial rollback and auto-activate after reboot", host::confirmWorking).setEnabled(!host.working);
             PreferenceCategory listening = category(screen, "Listening");
             row(listening, "Playback", host.codecSummary(), () -> host.show("playback"));
             row(listening, "Additional delay", "Requested: HQ / Lossless +" + host.requested("adaptive_hq_ttp_delta_ms") + " ms · Adaptive LL +" + host.requested("adaptive_ll_ttp_delta_ms") + " ms", () -> host.show("tuning"));
@@ -479,6 +528,11 @@ public final class MainActivity extends AppCompatActivity {
             row(status, "Check module status", "Verify active native components and trial state", () -> host.perform("Checking module status", () -> host.api.call("control", 30, "status")));
             row(status, "Activate or repair module", "Temporarily restarts Bluetooth and audio", () -> new AlertDialog.Builder(host).setTitle("Activate module?").setMessage("Bluetooth and audio will briefly disconnect. Current playback will be interrupted.").setNegativeButton("Cancel", null).setPositiveButton("Activate", (d,w) -> host.perform("Activating module", () -> host.api.call("apply", 180))).show());
             row(status, "Restore stock session", "Undo the running native experiment", () -> new AlertDialog.Builder(host).setTitle("Restore stock session?").setMessage("Bluetooth and audio will briefly disconnect. Saved delay requests are kept.").setNegativeButton("Cancel", null).setPositiveButton("Restore", (d,w) -> host.perform("Restoring stock session", () -> host.api.call("control", 180, "rollback"))).show());
+            row(status, "Activate aptX Adaptive", "Patch now; kept automatically if this build was confirmed", host::activateNow).setEnabled(!host.working);
+            if (host.lifecycle.optBoolean("active") && host.lifecycle.optBoolean("trial_armed"))
+                row(status, "It works \u2014 keep it active", "Mark this build as working", host::confirmWorking).setEnabled(!host.working);
+            if (host.lifecycle.optBoolean("user_verified"))
+                row(status, "Stop auto-activation on boot", "Clear the \u201cit works\u201d confirmation", host::forgetConfirmation).setEnabled(!host.working);
             row(status, "Bluetooth settings", "Manage paired devices in Android", host::androidSettings);
         }
         private void about(PreferenceScreen screen) {
