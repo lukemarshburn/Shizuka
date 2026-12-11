@@ -16,6 +16,14 @@ Lossless selection is separate from the observed encoder state and receiver bit-
 
 The optional, offline [Adaptive HQ/Lossless and Adaptive LL TTP experiment](docs/TTP-TRIAL.md) has independent integer increments (HQ/Lossless 0..150 ms, Adaptive LL 0..100 ms; step 1). Typed controls and device/provider contexts share one definition catalog; exact-image DSP implementations are separate backends. The included implementation targets the verified DZIF image. It is excluded from normal module payloads and has no automatic device activation; the device loader rejected the modified candidates before execution. Offline instruction results do not establish runtime support.
 
+## Install from a release (S26 Ultra)
+
+Download `Shizuka-…-release.zip` from [Releases](https://github.com/lukemarshburn/Shizuka/releases) and install it in KernelSU → Modules → Install from storage. Then open the module's Action, tap **Activate aptX Adaptive** with your headset connected, play something, and tap **It works — keep it active**. After that it activates on every boot.
+
+The release only works on SM-S948U1 firmware `S948U1UEU5BZJA`. It contains no Samsung files: the installer reads this phone's own stock Bluetooth files, checks their exact hashes, and rebuilds the patched copies from small binary deltas (`payload/*.shzd`). Any other firmware cancels the install without changing anything. To upgrade while Shizuka is active, tap **Restore stock session** first.
+
+Making a release: `python tools/build_all.py` now also writes `dist/Shizuka-…-release.zip` (needs `pip install bsdiff4`). `tools/make_release.py` refuses a delta that would carry more than 25% new bytes, since that would amount to publishing rebuilt stock code. Upload only the `-release.zip`, never the plain build ZIP.
+
 ## Build
 
 Requirements: Python 3.10+, a host C++17 compiler, JDK 17+ with JNI headers, Android SDK platform 35/build-tools 35.0.0, and NDK 26.1.10909125. The Samsung APK backend also requires apktool 3.0.3. The companion app uses Gradle 8.10.2, AGP 8.7.3, and pinned OneUIProject Maven dependencies (JDK 17).

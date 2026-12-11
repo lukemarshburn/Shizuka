@@ -1,6 +1,6 @@
 id=s25_aptx_adaptive
 name=Shizuka Bluetooth
-version=0.10.0-test
-versionCode=17
-author=EmilyTsum
-description=Android-owned Bluetooth preferences with verified device backends. Included native backend: SM-S931Z DZIF Adaptive/Lossless/LL and LE Audio fixes.
+version=0.10.1-s26
+versionCode=18
+author=EmilyTsum, lukemarshburn (S26 Ultra port)
+description=aptX Adaptive for Galaxy S26 Ultra (SM-S948U1 BZJA) and S25 (SM-S931Z DZIF). Exact firmware only; installer rebuilds patched files from your own stock firmware.
