@@ -32,7 +32,7 @@ The installer:
 
 After the reboot, open KernelSU → Modules → Shizuka → **Action**, tap **Activate aptX Adaptive**, play something, then tap **It works — keep it active**.
 
-**NeoZygisk / Zygisk Next users:** these give apps without root a clean mount namespace, which also strips Shizuka's patched library from Bluetooth. Activation then fails with "Bluetooth did not get the patched library". Fix: KernelSU → Superuser → ⋮ → show system apps → **Bluetooth** → turn off **Umount modules**, then activate again.
+**NeoZygisk / Zygisk Next:** these start apps from saved mount namespaces, so a mount made in zygote after boot never reaches Bluetooth. Activation also mounts the payload into those saved namespaces (held by `zygiskd`) and removes it again after Bluetooth has loaded, exactly like the zygote mount. Rollback cleans both.
 
 Options: `--yes` (no questions), `--no-install` (build only), `--zip FILE` (install a ZIP you already built), `--serial ID`.
 

@@ -93,6 +93,42 @@ qhs_features() {
  "$BB" grep -Eq '"features_hex"[[:space:]]*:[[:space:]]*"'"$qhs_hex"'"' "$STATE/qhs-controller-features.json" || fail 'controller feature bytes differ from tested profile'
 
 }
+# Zygisk daemons (NeoZygisk, Zygisk Next) keep saved mount namespaces that new app
+# processes are copied from instead of zygote's live view, so a mount made in zygote
+# after boot never reaches a restarted Bluetooth. Mount into those snapshots as well.
+zygisk_namespaces() {
+ zygote_ns=$("$BB" readlink "/proc/$zpid/ns/mnt");init_ns=$("$BB" readlink /proc/1/ns/mnt)
+ for zd in $(pidof zygiskd64 zygiskd 2>/dev/null);do
+  for zfd in /proc/$zd/fd/*;do
+   zns=$("$BB" readlink "$zfd" 2>/dev/null) || continue
+   case "$zns" in mnt:*) ;; *) continue;;esac
+   [ "$zns" != "$zygote_ns" ] && [ "$zns" != "$init_ns" ] || continue
+   echo "$zd ${zfd##*/} $zns"
+  done
+ done
+}
+snapshot_mount() {
+ zygisk_namespaces > "$STATE/zygisk-namespaces"
+ seen=' '
+ while read -r zd zfd zns;do
+  case "$seen" in *" $zns "*) continue;;esac
+  seen="$seen$zns "
+  if "$BB" nsenter --mount="/proc/$zd/fd/$zfd" -- grep -F " $2 " /proc/self/mountinfo >/dev/null 2>&1;then
+   fail "existing file mount at target in Zygisk namespace $zns"
+  fi
+  "$BB" nsenter --mount="/proc/$zd/fd/$zfd" -- "$BB" mount -o bind "$MODDIR/payload/$1" "$2" || fail "Zygisk namespace mount failed: $zns"
+  echo "$zd $zfd $zns $2" >> "$STATE/snapshot-mounts.tsv"
+ done < "$STATE/zygisk-namespaces"
+ rm -f "$STATE/zygisk-namespaces"
+}
+snapshot_unmount() {
+ [ -s "$STATE/snapshot-mounts.tsv" ] || return 0
+ "$BB" tac "$STATE/snapshot-mounts.tsv" | while read -r zd zfd zns target;do
+  [ "$("$BB" readlink "/proc/$zd/fd/$zfd" 2>/dev/null)" = "$zns" ] || continue
+  "$BB" nsenter --mount="/proc/$zd/fd/$zfd" -- "$BB" umount -l "$target" 2>/dev/null || true
+ done
+ : > "$STATE/snapshot-mounts.tsv"
+}
 rollback() (
  # Never inherit activation cleanup traps into the serialized recovery shell.
  trap - EXIT HUP INT TERM
@@ -127,6 +163,7 @@ rollback() (
    nsrun "$mount_pid" "$BB" umount -l "$target" 2>/dev/null || true
   done
  fi
+ snapshot_unmount
  # A Bluetooth child may have inherited the temporary zygote mount.
  current_bt=$(host_bt || true)
  if [ -n "$current_bt" ];then
@@ -194,6 +231,7 @@ case "${1:-status}" in
    [ "$actual" = "$digest" ] || fail "zygote namespace mismatch: $path"
   done < "$MODDIR/inputs.sha256"
   : > "$STATE/mounts.tsv"
+  : > "$STATE/snapshot-mounts.tsv"
   rm -f "$STATE/hci-and-audio-verified"
   if dumpsys bluetooth_manager | "$BB" awk '/^  State:/ {print $2}' | grep -qx ON;then echo 1 > "$STATE/radio-on";else echo 0 > "$STATE/radio-on";fi
   save_properties
@@ -231,6 +269,8 @@ case "${1:-status}" in
     echo "$target_pid $nsid $APK" >> "$STATE/mounts.tsv"
    fi
   done
+  snapshot_mount "$NATIVE_PAYLOAD" "$NATIVE"
+  snapshot_mount "$APK_PAYLOAD" "$APK"
   if command -v profile_activate_experiments >/dev/null 2>&1;then
    profile_activate_experiments || fail 'device experiment activation failed'
   fi
@@ -257,15 +297,6 @@ case "${1:-status}" in
     if grep -Fq "${NATIVE##*/}" "/proc/$new_bt/maps";then
      actual=$(nsrun "$new_bt" "$BB" sha256sum "$NATIVE");actual=${actual%% *}
      expected=$(sha "$MODDIR/payload/$NATIVE_PAYLOAD")
-     if [ "$actual" != "$expected" ];then
-      # Zygisk implementations (NeoZygisk, Zygisk Next) give non-root apps a clean mount
-      # namespace without module mounts, which also removes this payload from Bluetooth.
-      for zygisk in zygisksu zygisk_next;do
-       if [ -d "/data/adb/modules/$zygisk" ] && [ ! -e "/data/adb/modules/$zygisk/disable" ];then
-        fail "Bluetooth did not get the patched library: $(sed -n 's/^name=//p' "/data/adb/modules/$zygisk/module.prop") unmounts module files in apps. In KernelSU -> Superuser (show system apps) -> Bluetooth, turn off 'Umount modules', then activate again."
-       fi
-      done
-     fi
      [ "$actual" = "$expected" ] || fail 'Bluetooth child did not inherit the exact payload'
      nsid=$("$BB" readlink "/proc/$new_bt/ns/mnt");echo "$new_bt $nsid $NATIVE" >> "$STATE/mounts.tsv"
      actual=$(nsrun "$new_bt" "$BB" sha256sum "$APK");actual=${actual%% *}
@@ -288,6 +319,7 @@ case "${1:-status}" in
   # Future applications and Bluetooth restarts inherit the stock parent view.
   nsrun "$zpid" "$BB" umount -l "$NATIVE"
   nsrun "$zpid" "$BB" umount -l "$APK"
+  snapshot_unmount
   if [ "$qhs_enabled" = true ];then qhs_features true;fi
   touch "$STATE/active"
   log "loaded experiment; watchdog will restore stock after $trial_seconds seconds unless committed"
