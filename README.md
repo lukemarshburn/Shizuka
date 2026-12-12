@@ -32,6 +32,8 @@ The installer:
 
 After the reboot, open KernelSU → Modules → Shizuka → **Action**, tap **Activate aptX Adaptive**, play something, then tap **It works — keep it active**.
 
+**NeoZygisk / Zygisk Next users:** these give apps without root a clean mount namespace, which also strips Shizuka's patched library from Bluetooth. Activation then fails with "Bluetooth did not get the patched library". Fix: KernelSU → Superuser → ⋮ → show system apps → **Bluetooth** → turn off **Umount modules**, then activate again.
+
 Options: `--yes` (no questions), `--no-install` (build only), `--zip FILE` (install a ZIP you already built), `--serial ID`.
 
 `tools/make_release.py` can still turn a build into a delta-only `-release.zip` that contains no Samsung files, for sharing with someone on the same firmware.

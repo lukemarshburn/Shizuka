@@ -257,6 +257,15 @@ case "${1:-status}" in
     if grep -Fq "${NATIVE##*/}" "/proc/$new_bt/maps";then
      actual=$(nsrun "$new_bt" "$BB" sha256sum "$NATIVE");actual=${actual%% *}
      expected=$(sha "$MODDIR/payload/$NATIVE_PAYLOAD")
+     if [ "$actual" != "$expected" ];then
+      # Zygisk implementations (NeoZygisk, Zygisk Next) give non-root apps a clean mount
+      # namespace without module mounts, which also removes this payload from Bluetooth.
+      for zygisk in zygisksu zygisk_next;do
+       if [ -d "/data/adb/modules/$zygisk" ] && [ ! -e "/data/adb/modules/$zygisk/disable" ];then
+        fail "Bluetooth did not get the patched library: $(sed -n 's/^name=//p' "/data/adb/modules/$zygisk/module.prop") unmounts module files in apps. In KernelSU -> Superuser (show system apps) -> Bluetooth, turn off 'Umount modules', then activate again."
+       fi
+      done
+     fi
      [ "$actual" = "$expected" ] || fail 'Bluetooth child did not inherit the exact payload'
      nsid=$("$BB" readlink "/proc/$new_bt/ns/mnt");echo "$new_bt $nsid $NATIVE" >> "$STATE/mounts.tsv"
      actual=$(nsrun "$new_bt" "$BB" sha256sum "$APK");actual=${actual%% *}
