@@ -5,10 +5,11 @@
 # Silicon they run through Rosetta/binfmt with the amd64 runtime libraries installed below,
 # while Python, the JDK and the ASan host tests run natively as arm64.
 FROM debian:trixie-slim
-ARG TARGETARCH
+# The architecture comes from dpkg, not TARGETARCH: the legacy builder (docker CLI without
+# buildx, as installed by Homebrew) leaves TARGETARCH unset.
 RUN set -eux; \
     extra=""; \
-    if [ "$TARGETARCH" = "arm64" ]; then \
+    if [ "$(dpkg --print-architecture)" != "amd64" ]; then \
         dpkg --add-architecture amd64; \
         extra="libc6:amd64 libstdc++6:amd64 zlib1g:amd64 libncurses6:amd64"; \
     fi; \
