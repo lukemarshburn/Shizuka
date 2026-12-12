@@ -16,13 +16,25 @@ Lossless selection is separate from the observed encoder state and receiver bit-
 
 The optional, offline [Adaptive HQ/Lossless and Adaptive LL TTP experiment](docs/TTP-TRIAL.md) has independent integer increments (HQ/Lossless 0..150 ms, Adaptive LL 0..100 ms; step 1). Typed controls and device/provider contexts share one definition catalog; exact-image DSP implementations are separate backends. The included implementation targets the verified DZIF image. It is excluded from normal module payloads and has no automatic device activation; the device loader rejected the modified candidates before execution. Offline instruction results do not establish runtime support.
 
-## Install from a release (S26 Ultra)
+## Install: plug in your phone
 
-Download `Shizuka-…-release.zip` from [Releases](https://github.com/lukemarshburn/Shizuka/releases) and install it in KernelSU → Modules → Install from storage. Then open the module's Action, tap **Activate aptX Adaptive** with your headset connected, play something, and tap **It works — keep it active**. After that it activates on every boot.
+1. Download this project (Code → Download ZIP, or `git clone`) and unzip it.
+2. On the phone: Developer options → USB debugging on. In KernelSU → Superuser, allow **Shell**.
+3. Plug the phone in and run **`install.bat`** (Windows) or **`./install.sh`** (Linux). Accept the USB debugging prompt and the root prompt on the phone.
 
-The release only works on SM-S948U1 firmware `S948U1UEU5BZJA`. It contains no Samsung files: the installer reads this phone's own stock Bluetooth files, checks their exact hashes, and rebuilds the patched copies from small binary deltas (`payload/*.shzd`). Any other firmware cancels the install without changing anything. To upgrade while Shizuka is active, tap **Restore stock session** first.
+The installer:
+- finds the phone over adb (it downloads platform-tools if adb is missing) and checks KernelSU root;
+- works out which supported firmware the phone runs by hashing the stock Bluetooth files each profile expects. Any other firmware stops here with a list of the files that differ;
+- if Shizuka is active, offers to restore stock first, because building needs the untouched files;
+- copies those stock files into `inputs/<profile>/` (git-ignored, never published);
+- builds and verifies the module on Linux. On Windows this runs inside WSL; if WSL is missing it tells you to run `wsl --install -d Ubuntu` once. The first run downloads a pinned, checksum-verified toolchain (JDK 17, Android SDK 35, NDK 26.1, apktool 3.0.3, about 3 GB) into a user cache folder. Later runs reuse it;
+- installs the ZIP with `ksud module install` and offers to reboot.
 
-Making a release: `python tools/build_all.py` now also writes `dist/Shizuka-…-release.zip` (needs `pip install bsdiff4`). `tools/make_release.py` refuses a delta that would carry more than 25% new bytes, since that would amount to publishing rebuilt stock code. Upload only the `-release.zip`, never the plain build ZIP.
+After the reboot, open KernelSU → Modules → Shizuka → **Action**, tap **Activate aptX Adaptive**, play something, then tap **It works — keep it active**.
+
+Options: `--yes` (no questions), `--no-install` (build only), `--zip FILE` (install a ZIP you already built), `--serial ID`.
+
+`tools/make_release.py` can still turn a build into a delta-only `-release.zip` that contains no Samsung files, for sharing with someone on the same firmware.
 
 ## Build
 

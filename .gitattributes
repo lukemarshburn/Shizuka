@@ -3,3 +3,4 @@
 module/** text eol=lf
 *.sh text eol=lf
 tools/android-app/gradlew text eol=lf
+*.bat text eol=crlf
