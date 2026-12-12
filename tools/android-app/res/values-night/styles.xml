@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="AppTheme" parent="OneUITheme">
-        <item name="colorPrimary">#9AB9FF</item>
-        <item name="colorAccent">#9AB9FF</item>
+        <item name="colorPrimary">#B4A0FF</item>
+        <item name="colorPrimaryDark">#8C73FF</item>
+        <item name="colorAccent">#B4A0FF</item>
     </style>
 </resources>

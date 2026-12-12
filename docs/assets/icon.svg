@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2B1C7A"/>
+      <stop offset="0.55" stop-color="#6A3DF0"/>
+      <stop offset="1" stop-color="#18B6E8"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#C9F3FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" fill="url(#bg)"/>
+  <!-- ripple rings: quiet (静か) sound spreading -->
+  <circle cx="54" cy="54" r="27" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2.5"/>
+  <circle cx="54" cy="54" r="20" fill="none" stroke="#FFFFFF" stroke-opacity="0.30" stroke-width="2.5"/>
+  <!-- waveform -->
+  <path d="M27,54 C31,54 32,46 35.5,46 S39.5,62 43.5,62 S47.5,38 51.5,38 S55.5,70 59.5,70 S63.5,44 67.5,44 S71.5,58 75,58 S78,54 81,54"
+        fill="none" stroke="url(#wave)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

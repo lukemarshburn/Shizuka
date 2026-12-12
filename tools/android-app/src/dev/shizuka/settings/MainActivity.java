@@ -110,7 +110,7 @@ public final class MainActivity extends AppCompatActivity {
             : page.equals("tuning") ? "Additional delay" : page.equals("dsp") ? "DSP status"
             : page.equals("diagnostics") ? "Diagnostics" : page.equals("module") ? "Module" : "About Shizuka";
         toolbar.setTitle(title);
-        toolbar.setExpandedSubtitle(page.equals("home") ? "Your Bluetooth workspace" : null);
+        toolbar.setExpandedSubtitle(page.equals("home") ? "aptX Adaptive · Galaxy S26 Ultra" : null);
         toolbar.setNavigationButtonVisible(!page.equals("home"));
         toolbar.setExpandable(page.equals("home"));
         if (fragment != null && fragment.isAdded()) fragment.rebuild();
@@ -398,6 +398,10 @@ public final class MainActivity extends AppCompatActivity {
             if (action != null) pref.setOnPreferenceClickListener(p -> { action.run(); return true; }); else pref.setSelectable(false);
             group.addPreference(pref); return pref;
         }
+        /** Colored round icon (res/drawable/ic_row_*) in the One UI settings style. */
+        private Preference icon(Preference pref, int drawable) {
+            pref.setIcon(drawable); pref.setIconSpaceReserved(true); return pref;
+        }
         private void tips(PreferenceScreen screen, String title, String text) {
             TipsCardPreference tip = new TipsCardPreference(requireContext()); tip.setTitle(title); tip.setSummary(text); screen.addPreference(tip);
         }
@@ -440,21 +444,21 @@ public final class MainActivity extends AppCompatActivity {
             tips(screen, host.connectionName(), host.codecSummary() + "\n" + route + (host.device().optBoolean("stream_started") ? " · Playing" : " · Idle"));
             PreferenceCategory codec = category(screen, "aptX Adaptive");
             JSONObject life = host.lifecycle;
-            row(codec, "Module state", host.lifecycleSummary(), null);
+            icon(row(codec, "Module state", host.lifecycleSummary(), () -> host.refresh(true)), R.drawable.ic_row_state);
             boolean active = life.optBoolean("active");
-            row(codec, active ? "Re-activate aptX Adaptive" : "Activate aptX Adaptive", "Patch Bluetooth now (restarts Bluetooth and audio)", host::activateNow).setEnabled(!host.working);
+            icon(row(codec, active ? "Re-activate aptX Adaptive" : "Activate aptX Adaptive", "Patch Bluetooth now (restarts Bluetooth and audio)", host::activateNow), R.drawable.ic_row_activate).setEnabled(!host.working);
             if (active && life.optBoolean("trial_armed"))
-                row(codec, "It works \u2014 keep it active", "Stop the trial rollback and auto-activate after reboot", host::confirmWorking).setEnabled(!host.working);
+                icon(row(codec, "It works \u2014 keep it active", "Stop the trial rollback and auto-activate after reboot", host::confirmWorking), R.drawable.ic_row_confirm).setEnabled(!host.working);
             PreferenceCategory listening = category(screen, "Listening");
-            row(listening, "Playback", host.codecSummary(), () -> host.show("playback"));
-            row(listening, "Additional delay", "Requested: HQ / Lossless +" + host.requested("adaptive_hq_ttp_delta_ms") + " ms · Adaptive LL +" + host.requested("adaptive_ll_ttp_delta_ms") + " ms", () -> host.show("tuning"));
+            icon(row(listening, "Playback", host.codecSummary(), () -> host.show("playback")), R.drawable.ic_row_playback);
+            icon(row(listening, "Additional delay", "Requested: HQ / Lossless +" + host.requested("adaptive_hq_ttp_delta_ms") + " ms · Adaptive LL +" + host.requested("adaptive_ll_ttp_delta_ms") + " ms", () -> host.show("tuning")), R.drawable.ic_row_delay);
             PreferenceCategory inspect = category(screen, "Inspect and debug");
             JSONObject dsp = host.snapshot.optJSONObject("dsp");
-            row(inspect, "DSP status", dsp != null && dsp.optBoolean("available") ? "Current encoder observations available" : dsp == null ? "Checking DSP observations" : dsp.optString("reason", "Not collecting"), () -> host.show("dsp"));
-            row(inspect, "Diagnostics", "Capture, inspect and export DSP logs", () -> host.show("diagnostics"));
+            icon(row(inspect, "DSP status", dsp != null && dsp.optBoolean("available") ? "Current encoder observations available" : dsp == null ? "Checking DSP observations" : dsp.optString("reason", "Not collecting"), () -> host.show("dsp")), R.drawable.ic_row_dsp);
+            icon(row(inspect, "Diagnostics", "Capture, inspect and export DSP logs", () -> host.show("diagnostics")), R.drawable.ic_row_diagnostics);
             PreferenceCategory app = category(screen, "Shizuka");
-            row(app, "Module", "Connection, recovery and native backend", () -> host.show("module"));
-            row(app, "About", "OneUIProject · Open source", () -> host.show("about"));
+            icon(row(app, "Module", "Connection, recovery and native backend", () -> host.show("module")), R.drawable.ic_row_module);
+            icon(row(app, "About", "S26 Ultra port · OneUIProject · Open source", () -> host.show("about")), R.drawable.ic_row_about);
         }
         private void playback(PreferenceScreen screen) {
             tips(screen, "Current playback", host.connectionName() + "\n" + host.codecSummary());
@@ -525,18 +529,18 @@ public final class MainActivity extends AppCompatActivity {
         private void module(PreferenceScreen screen) {
             tips(screen, "KernelSU module session", host.error == null && host.updatedAt > 0 ? "Connected to the temporary root session opened by KernelSU Action." : "Open the Shizuka module Action in KernelSU to start a temporary root session.");
             PreferenceCategory status = category(screen, "Module tools");
-            row(status, "Check module status", "Verify active native components and trial state", () -> host.perform("Checking module status", () -> host.api.call("control", 30, "status")));
-            row(status, "Activate or repair module", "Temporarily restarts Bluetooth and audio", () -> new AlertDialog.Builder(host).setTitle("Activate module?").setMessage("Bluetooth and audio will briefly disconnect. Current playback will be interrupted.").setNegativeButton("Cancel", null).setPositiveButton("Activate", (d,w) -> host.perform("Activating module", () -> host.api.call("apply", 180))).show());
-            row(status, "Restore stock session", "Undo the running native experiment", () -> new AlertDialog.Builder(host).setTitle("Restore stock session?").setMessage("Bluetooth and audio will briefly disconnect. Saved delay requests are kept.").setNegativeButton("Cancel", null).setPositiveButton("Restore", (d,w) -> host.perform("Restoring stock session", () -> host.api.call("control", 180, "rollback"))).show());
-            row(status, "Activate aptX Adaptive", "Patch now; kept automatically if this build was confirmed", host::activateNow).setEnabled(!host.working);
+            icon(row(status, "Check module status", "Verify active native components and trial state", () -> host.perform("Checking module status", () -> host.api.call("control", 30, "status"))), R.drawable.ic_row_status);
+            icon(row(status, "Activate or repair module", "Temporarily restarts Bluetooth and audio", () -> new AlertDialog.Builder(host).setTitle("Activate module?").setMessage("Bluetooth and audio will briefly disconnect. Current playback will be interrupted.").setNegativeButton("Cancel", null).setPositiveButton("Activate", (d,w) -> host.perform("Activating module", () -> host.api.call("apply", 180))).show()), R.drawable.ic_row_activate);
+            icon(row(status, "Restore stock session", "Undo the running native experiment", () -> new AlertDialog.Builder(host).setTitle("Restore stock session?").setMessage("Bluetooth and audio will briefly disconnect. Saved delay requests are kept.").setNegativeButton("Cancel", null).setPositiveButton("Restore", (d,w) -> host.perform("Restoring stock session", () -> host.api.call("control", 180, "rollback"))).show()), R.drawable.ic_row_restore);
+            icon(row(status, "Activate aptX Adaptive", "Patch now; kept automatically if this build was confirmed", host::activateNow), R.drawable.ic_row_activate).setEnabled(!host.working);
             if (host.lifecycle.optBoolean("active") && host.lifecycle.optBoolean("trial_armed"))
-                row(status, "It works \u2014 keep it active", "Mark this build as working", host::confirmWorking).setEnabled(!host.working);
+                icon(row(status, "It works \u2014 keep it active", "Mark this build as working", host::confirmWorking), R.drawable.ic_row_confirm).setEnabled(!host.working);
             if (host.lifecycle.optBoolean("user_verified"))
-                row(status, "Stop auto-activation on boot", "Clear the \u201cit works\u201d confirmation", host::forgetConfirmation).setEnabled(!host.working);
-            row(status, "Bluetooth settings", "Manage paired devices in Android", host::androidSettings);
+                icon(row(status, "Stop auto-activation on boot", "Clear the \u201cit works\u201d confirmation", host::forgetConfirmation), R.drawable.ic_row_stop).setEnabled(!host.working);
+            icon(row(status, "Bluetooth settings", "Manage paired devices in Android", host::androidSettings), R.drawable.ic_row_bluetooth);
         }
         private void about(PreferenceScreen screen) {
-            tips(screen, "Shizuka", "Bluetooth playback, DSP observations and practical debugging in one place.");
+            tips(screen, "Shizuka for Galaxy S26 Ultra", "aptX Adaptive on the SM-S948U1, ported from EmilyTsum/Shizuka (Galaxy S25) by lukemarshburn.\nhttps://github.com/lukemarshburn/Shizuka");
             PreferenceCategory built = category(screen, "Built with OneUIProject");
             row(built, "One UI Design", "OneUIProject design 1.2.6 with SESL core components · MIT License", () -> host.dialog("OneUIProject", "This app uses OneUIProject's native ToolbarLayout, OneUITheme, SESL AppCompat, preferences and Material components.\n\nhttps://github.com/OneUIProject/oneui-design\nhttps://github.com/OneUIProject/oneui-core\n\nCopyright (c) 2022 Yanndroid & BlackMesa123. Licensed under the MIT License. The complete license is bundled in this app and its source."));
             row(built, "Open source licenses", "OneUIProject MIT License", () -> {
@@ -547,7 +551,7 @@ public final class MainActivity extends AppCompatActivity {
                     host.dialog("OneUIProject MIT License", new String(data.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
                 } catch (Exception error) { host.toast("License text is unavailable."); }
             });
-            row(built, "Settings app version", "0.10.0-test", null);
+            row(built, "Settings app version", "0.10.1-s26", null);
             row(built, "Observation model", "Saved requests, Android selection and DSP observations are separate states.", null);
         }
     }

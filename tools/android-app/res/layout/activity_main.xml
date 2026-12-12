@@ -7,7 +7,7 @@
     app:expandable="true"
     app:expanded="true"
     app:title="Shizuka"
-    app:subtitle="Your Bluetooth workspace">
+    app:subtitle="aptX Adaptive · Galaxy S26 Ultra">
     <FrameLayout
         android:id="@+id/settings_content"
         android:layout_width="match_parent"

@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Shizuka violet, from the icon gradient (indigo #2B1C7A -> violet #6A3DF0 -> cyan #18B6E8). -->
     <style name="AppTheme" parent="OneUITheme">
-        <item name="colorPrimary">#3569D4</item>
-        <item name="colorAccent">#3569D4</item>
+        <item name="colorPrimary">#6A3DF0</item>
+        <item name="colorPrimaryDark">#4B2BC4</item>
+        <item name="colorAccent">#6A3DF0</item>
     </style>
 </resources>
