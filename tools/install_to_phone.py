@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Plug in the phone, run this, get the module: detect, pull, build, install.
 
-    Windows:  install.bat          Linux:  ./install.sh
+    Windows:  install.bat          macOS / Linux:  ./install.sh  (macOS: install.command)
     (both run: python tools/install_to_phone.py [options])
 
 1. Finds the phone over adb, checks root (KernelSU) and which supported firmware it runs
    by hashing the stock Bluetooth files every profile expects.
 2. If Shizuka is active (patched files mounted over stock), offers to restore stock.
 3. Pulls the exact stock files into inputs/<profile>/ (never published; git-ignored).
-4. Builds and verifies the module on Linux. On Windows this runs inside WSL; the
-   toolchain is downloaded into a user cache on first use (several GB, once).
+4. Builds and verifies the module on Linux. On Windows this runs inside WSL, on macOS
+   inside a Linux container (Docker Desktop, OrbStack, or Colima set up via Homebrew).
+   The toolchain is downloaded into a user cache on first use (several GB, once).
 5. Installs the ZIP with KernelSU (`ksud module install`) and offers a reboot.
 
 After the reboot: KernelSU -> Shizuka -> Action -> Activate aptX Adaptive, then
@@ -313,7 +314,7 @@ def build_in_wsl(profile, inputs, assume_yes):
     if deps.returncode:
         say("  Installing python3-venv and clang in WSL (one time).")
         wsl("sh", "-c", "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "
-            "python3 python3-venv clang", user="root")
+            "python3 python3-venv build-essential clang", user="root")
     source = wsl("wslpath", "-a", str(ROOT), capture=True).stdout.strip()
     work = "$HOME/.cache/shizuka/src"
     say("  Copying the project into WSL")
@@ -338,6 +339,60 @@ def build_in_wsl(profile, inputs, assume_yes):
     return ROOT / "dist" / info["zip"], info["new_signing_key"]
 
 
+def docker_ready():
+    docker = shutil.which("docker")
+    return bool(docker) and subprocess.run([docker, "info"], capture_output=True).returncode == 0
+
+
+def ensure_docker(assume_yes):
+    """macOS: use a running Docker (Desktop, OrbStack, Colima); otherwise set up Colima via Homebrew."""
+    if docker_ready():
+        return
+    brew = shutil.which("brew") or next((p for p in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew") if Path(p).is_file()), None)
+    if not shutil.which("colima"):
+        if not brew:
+            raise Abort("Building on macOS needs a Linux container. Install Docker Desktop or OrbStack, or install "
+                        "Homebrew (https://brew.sh) and run this again to set up Colima automatically.")
+        say("  No container runtime found. Colima (a small Linux VM) and the docker CLI can be installed with Homebrew.")
+        if not ask("  Install colima and docker with Homebrew now?", assume_yes):
+            raise Abort("A Linux container is required to build on macOS.")
+        subprocess.run([brew, "install", "colima", "docker"], check=True)
+    colima = shutil.which("colima") or str(Path(brew or "/opt/homebrew/bin/brew").parent / "colima")
+    say("  Starting Colima (first start downloads a small Linux VM image).")
+    command = [colima, "start", "--cpu", str(max(2, min(8, os.cpu_count() or 4))), "--memory", "6", "--disk", "60"]
+    if os.uname().machine == "arm64":
+        command += ["--vm-type", "vz", "--vz-rosetta"]  # x86_64 Android host tools run through Rosetta
+    if subprocess.run(command).returncode or not docker_ready():
+        raise Abort("Colima did not start. Try `colima delete` and run this again, or install OrbStack.")
+
+
+def build_in_container(profile, inputs, assume_yes):
+    """macOS (or --container): run the Linux build in a container with the project bind-mounted."""
+    step("Building inside a Linux container")
+    ensure_docker(assume_yes)
+    dockerfile = ROOT / "tools/docker/Dockerfile"
+    tag = "shizuka-build:" + sha256(dockerfile)[:12]
+    if subprocess.run(["docker", "image", "inspect", tag], capture_output=True).returncode:
+        say(f"  Creating the build image {tag} (one time)")
+        subprocess.run(["docker", "build", "-t", tag, "-f", str(dockerfile), str(dockerfile.parent)], check=True)
+    if sys.platform == "darwin":
+        cache = Path.home() / "Library/Caches/shizuka-toolchain-linux"
+    else:
+        cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "shizuka-toolchain-container"
+    cache.mkdir(parents=True, exist_ok=True)
+    (ROOT / "dist").mkdir(exist_ok=True)
+    (ROOT / "dist/last-build.json").unlink(missing_ok=True)
+    command = ["docker", "run", "--rm", "-v", f"{ROOT}:/src", "-v", f"{cache}:/cache", "-w", "/src", tag,
+               "python3", "tools/install_to_phone.py", "--build-only", "--profile", profile,
+               "--inputs", inputs.relative_to(ROOT).as_posix()] + (["--yes"] if assume_yes else [])
+    if sys.stdin.isatty():
+        command[2:2] = ["-it"]
+    if subprocess.run(command).returncode:
+        raise Abort("The container build failed (see above). The phone was not changed.")
+    info = json.loads((ROOT / "dist/last-build.json").read_text())
+    return ROOT / "dist" / info["zip"], info["new_signing_key"]
+
+
 # --------------------------------------------------------------------------- main
 
 def main():
@@ -347,6 +402,7 @@ def main():
     parser.add_argument("--profile", help="force a profile instead of detecting it")
     parser.add_argument("--no-install", action="store_true", help="build only; leave the ZIP in dist/")
     parser.add_argument("--zip", help="skip building and install this module ZIP")
+    parser.add_argument("--container", action="store_true", help="build in a Docker container (default on macOS)")
     parser.add_argument("--build-only", action="store_true", help=argparse.SUPPRESS)  # used inside WSL
     parser.add_argument("--inputs", help=argparse.SUPPRESS)
     parser.add_argument("--copy-to", help=argparse.SUPPRESS)
@@ -355,6 +411,7 @@ def main():
     if args.build_only:
         module_zip, new_key = build_here(args.profile, ROOT / args.inputs, args.yes)
         out = Path(args.copy_to) if args.copy_to else ROOT / "dist"
+        out.mkdir(exist_ok=True)
         if args.copy_to:
             shutil.copy2(module_zip, out / module_zip.name)
         (out / "last-build.json").write_text(json.dumps({"zip": module_zip.name, "new_signing_key": new_key}))
@@ -369,12 +426,14 @@ def main():
         module_zip, new_key = Path(args.zip).resolve(), False
     else:
         inputs = pull_inputs(adb, profile, data)
-        if sys.platform == "linux":
+        if args.container or sys.platform == "darwin":
+            module_zip, new_key = build_in_container(profile, inputs, args.yes)
+        elif sys.platform == "linux":
             module_zip, new_key = build_here(profile, inputs, args.yes)
         elif os.name == "nt":
             module_zip, new_key = build_in_wsl(profile, inputs, args.yes)
         else:
-            raise Abort("Building needs Linux or Windows with WSL. Use --zip with a module built elsewhere.")
+            raise Abort("Unsupported host. Use --container with Docker, or --zip with a module built elsewhere.")
     if args.no_install:
         say(f"\nModule ready: {module_zip}")
         return

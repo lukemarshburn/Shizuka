@@ -240,7 +240,7 @@ def prepare(accept=False, adb_only=False):
         sdk = ensure_sdk(base, ("platform-tools",), accept)
         return {"ADB": str(sdk / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb"))}
     if host_os() != "linux":
-        raise SystemExit("The full build and its offline checks need Linux (on Windows the installer uses WSL).")
+        raise SystemExit("The full build and its offline checks need Linux (the installer uses WSL on Windows and a container on macOS).")
     cxx, cc = host_compiler()
     if not cxx:
         raise SystemExit("A host C/C++ compiler is required. On Debian/Ubuntu/WSL: sudo apt install clang")

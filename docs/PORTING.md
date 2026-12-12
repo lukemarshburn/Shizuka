@@ -18,7 +18,7 @@ The included native patch is verified against the SM-S931Z DZIF stock inputs. Mo
 
 ## Build selection
 
-`SHIZUKA_PROFILE` selects a registered profile name or an explicit profile JSON path. The default is `samsung-sm-s931z-dzif`. `SHIZUKA_INPUTS` selects the stock-input directory; `SHIZUKA_NDK_BIN` selects the NDK LLVM bin directory. `SHIZUKA_BUILD_TOOLS` defaults to 35.0.0. `SHIZUKA_RATE`, `SHIZUKA_MODE`, and `SHIZUKA_R2` are validated backend build options, not stored per-device preferences. The old `S25_*` counterparts remain compatibility aliases; canonical values win.
+`SHIZUKA_PROFILE` selects a registered profile name or an explicit profile JSON path. The default is `samsung-sm-s948u1-bzja` (Galaxy S26 Ultra); the original S25 profile is `samsung-sm-s931z-dzif`. `SHIZUKA_INPUTS` selects the stock-input directory; `SHIZUKA_NDK_BIN` selects the NDK LLVM bin directory. `SHIZUKA_BUILD_TOOLS` defaults to 35.0.0. `SHIZUKA_RATE`, `SHIZUKA_MODE`, and `SHIZUKA_R2` are validated backend build options, not stored per-device preferences. The old `S25_*` counterparts remain compatibility aliases; canonical values win.
 
 The existing module ID stays `s25_aptx_adaptive` so an upgrade does not install another concurrent native module. Archive names include the selected runtime profile and module version.
 

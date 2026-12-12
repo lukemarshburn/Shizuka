@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 from .backends import BACKENDS
 from .project import ROOT, digest, inputs_dir, option
 
-DEFAULT_PROFILE = "samsung-sm-s931z-dzif"
+DEFAULT_PROFILE = "samsung-sm-s948u1-bzja"
 # A new native backend must be reviewed and registered, not imported from arbitrary JSON.
 
 

@@ -1,6 +1,6 @@
 id=s25_aptx_adaptive
-name=Shizuka Bluetooth
+name=Shizuka Bluetooth (S26 Ultra)
 version=0.10.1-s26
 versionCode=18
 author=EmilyTsum, lukemarshburn (S26 Ultra port)
-description=aptX Adaptive for Galaxy S26 Ultra (SM-S948U1 BZJA) and S25 (SM-S931Z DZIF). Exact firmware only; installer rebuilds patched files from your own stock firmware.
+description=aptX Adaptive for the Galaxy S26 Ultra (SM-S948U1, S948U1UEU5BZJA). Exact firmware only. Action opens settings: Activate, then "It works - keep it active".

@@ -43,6 +43,10 @@ class Profiles(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.d = pathlib.Path(self.tmp.name)
+        # These fixtures are DZIF-shaped; pin it now that the S26 Ultra profile is the default.
+        pinned = patch.dict(os.environ, {"SHIZUKA_PROFILE": "samsung-sm-s931z-dzif"})
+        pinned.start()
+        self.addCleanup(pinned.stop)
         self.profile = load_profile("samsung-sm-s931z-dzif")
 
     def selected(self, data):

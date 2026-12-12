@@ -1,10 +1,10 @@
-This Fork Helped Me Get Aptx Adpative on my Samsung S26 Ultra. Claude Opus 5.5 was used for helping me adapt Skizuka to my DFRoot Jailbroken S26 Ultra. 
+# Shizuka for Galaxy S26 Ultra
 
-# Shizuka
+aptX Adaptive on the Samsung Galaxy S26 Ultra (SM-S948U1, firmware S948U1UEU5BZJA) through a KernelSU module. This fork ports [EmilyTsum/Shizuka](https://github.com/EmilyTsum/Shizuka), originally written for the Galaxy S25 (SM-S931Z DZIF), to the S26 Ultra. It was adapted with help from Claude Opus 5.5 and tested on a DFRoot-jailbroken S26 Ultra: aptX Adaptive plays at 96 kHz/24-bit HQ through hardware offload. Porting notes: [docs/S26-ULTRA-MAPPING.md](docs/S26-ULTRA-MAPPING.md).
 
 Bluetooth extensions with shared Android settings/status tools and explicit, verified native device backends. Codec selection, sample rate, bit depth, preferred transport and device permissions follow Android's Bluetooth state. The module no longer replays a private 48 kHz/HQ preference when devices connect.
 
-The included native backend supports **SM-S931Z / S931ZSCU1DZIF only**, with exact stock hashes. Portable Android tools can be built without Samsung binaries; native support for another phone requires a reviewed backend. See [porting](docs/PORTING.md).
+Native backends are tied to exact stock hashes. Supported: **SM-S948U1 / S948U1UEU5BZJA (Galaxy S26 Ultra)**, the default, and the original **SM-S931Z / S931ZSCU1DZIF (Galaxy S25)**. On the S26 Ultra, private aptX LL, QHS and the DSP diagnostics/TTP experiments are not ported; the sections below that mention DZIF apply to the S25 only. Portable Android tools can be built without Samsung binaries; native support for another phone requires a reviewed backend. See [porting](docs/PORTING.md).
 
 ## Settings
 
@@ -20,14 +20,14 @@ The optional, offline [Adaptive HQ/Lossless and Adaptive LL TTP experiment](docs
 
 1. Download this project (Code → Download ZIP, or `git clone`) and unzip it.
 2. On the phone: Developer options → USB debugging on. In KernelSU → Superuser, allow **Shell**.
-3. Plug the phone in and run **`install.bat`** (Windows) or **`./install.sh`** (Linux). Accept the USB debugging prompt and the root prompt on the phone.
+3. Plug the phone in and run **`install.bat`** (Windows), **`install.command`** (macOS: double-click it) or **`./install.sh`** (Linux). Accept the USB debugging prompt and the root prompt on the phone.
 
 The installer:
 - finds the phone over adb (it downloads platform-tools if adb is missing) and checks KernelSU root;
 - works out which supported firmware the phone runs by hashing the stock Bluetooth files each profile expects. Any other firmware stops here with a list of the files that differ;
 - if Shizuka is active, offers to restore stock first, because building needs the untouched files;
 - copies those stock files into `inputs/<profile>/` (git-ignored, never published);
-- builds and verifies the module on Linux. On Windows this runs inside WSL; if WSL is missing it tells you to run `wsl --install -d Ubuntu` once. The first run downloads a pinned, checksum-verified toolchain (JDK 17, Android SDK 35, NDK 26.1, apktool 3.0.3, about 3 GB) into a user cache folder. Later runs reuse it;
+- builds and verifies the module on Linux. On Windows this runs inside WSL; if WSL is missing it tells you to run `wsl --install -d Ubuntu` once. On macOS it runs in a Linux container: Docker Desktop or OrbStack if you have one, otherwise it offers to install [Colima](https://github.com/abiosoft/colima) and the docker CLI with Homebrew (Apple Silicon uses Rosetta for Google's x86_64-only Android build tools). Keep the project folder inside your home folder so the container can see it. The first run downloads a pinned, checksum-verified toolchain (JDK 17, Android SDK 35, NDK 26.1, apktool 3.0.3, about 3 GB) into a user cache folder. Later runs reuse it;
 - installs the ZIP with `ksud module install` and offers to reboot.
 
 After the reboot, open KernelSU → Modules → Shizuka → **Action**, tap **Activate aptX Adaptive**, play something, then tap **It works — keep it active**.
@@ -38,9 +38,9 @@ Options: `--yes` (no questions), `--no-install` (build only), `--zip FILE` (inst
 
 ## Build
 
-Requirements: Python 3.10+, a host C++17 compiler, JDK 17+ with JNI headers, Android SDK platform 35/build-tools 35.0.0, and NDK 26.1.10909125. The Samsung APK backend also requires apktool 3.0.3. The companion app uses Gradle 8.10.2, AGP 8.7.3, and pinned OneUIProject Maven dependencies (JDK 17).
+The manual build needs Linux (the offline checks use Linux-only APIs); the installer handles Windows and macOS through WSL or a container. Requirements: Python 3.10+, a host C++17 compiler, JDK 17+ with JNI headers, Android SDK platform 35/build-tools 35.0.0, and NDK 26.1.10909125. The Samsung APK backend also requires apktool 3.0.3. The companion app uses Gradle 8.10.2, AGP 8.7.3, and pinned OneUIProject Maven dependencies (JDK 17).
 
-Place unmodified stock files listed in [the device profile](profiles/samsung-sm-s931z-dzif/profile.json) in `inputs/`. Proprietary APKs/libraries are excluded from this repository.
+Place unmodified stock files listed in [the device profile](profiles/samsung-sm-s948u1-bzja/profile.json) in `inputs/` (`tools/pull_stock_inputs.ps1` or the installer collects them). For the S25, set `SHIZUKA_PROFILE=samsung-sm-s931z-dzif`. Proprietary APKs/libraries are excluded from this repository.
 
 ```sh
 python3 -m venv .venv
@@ -51,7 +51,7 @@ pip install -r requirements.txt
 python tools/build_all.py
 ```
 
-Output: `dist/Shizuka-samsung-sm-s931z-dzif-0.10.0-test.zip`. Install through KernelSU, then use Action to open settings. Explicit activation of unverified native payloads starts a 15-minute trial with automatic rollback. Manual restoration:
+Output: `dist/Shizuka-samsung-sm-s948u1-bzja-0.10.1-s26.zip`. Install through KernelSU, then use Action to open settings. Explicit activation of unverified native payloads starts a 15-minute trial with automatic rollback. Manual restoration:
 
 ```sh
 su -c 'sh /data/adb/modules/s25_aptx_adaptive/control.sh rollback'
