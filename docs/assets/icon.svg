@@ -10,7 +10,7 @@
       <stop offset="1" stop-color="#C9F3FF"/>
     </linearGradient>
   </defs>
-  <rect width="108" height="108" fill="url(#bg)"/>
+  <rect width="108" height="108" rx="26" fill="url(#bg)"/>
   <!-- ripple rings: quiet (静か) sound spreading -->
   <circle cx="54" cy="54" r="27" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2.5"/>
   <circle cx="54" cy="54" r="20" fill="none" stroke="#FFFFFF" stroke-opacity="0.30" stroke-width="2.5"/>
