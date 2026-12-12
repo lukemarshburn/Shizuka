@@ -42,7 +42,8 @@ NDK_VERSION = "26.1.10909125"
 
 
 def log(message):
-    print("[toolchain] " + message, flush=True)
+    # stderr, so `python tools/toolchain.py > env.sh` captures only the environment.
+    print("[toolchain] " + message, file=sys.stderr, flush=True)
 
 
 def home():
@@ -71,13 +72,13 @@ def download(url, destination, digest=None, algorithm="sha256"):
             out.write(chunk)
             hasher.update(chunk)
             done += len(chunk)
-            if total and sys.stdout.isatty():
+            if total and sys.stderr.isatty():
                 percent = done * 100 // total
                 if percent != shown:
-                    print(f"\r  {percent:3d}% of {total >> 20} MB", end="", flush=True)
+                    print(f"\r  {percent:3d}% of {total >> 20} MB", end="", file=sys.stderr, flush=True)
                     shown = percent
-    if total and sys.stdout.isatty():
-        print()
+    if total and sys.stderr.isatty():
+        print(file=sys.stderr)
     if digest and hasher.hexdigest() != digest.lower():
         temp.unlink(missing_ok=True)
         raise SystemExit(f"Checksum mismatch for {url}")
@@ -161,7 +162,7 @@ def ensure_sdk(base, packages, accept):
     if not (sdk / "licenses/android-sdk-license").is_file():
         if not accept:
             license_text = next(lic.text for lic in root.findall("license") if lic.get("id") == "android-sdk-license")
-            print(license_text.strip()[:1500] + "\n...\n(full text: https://developer.android.com/studio/terms)")
+            print(license_text.strip()[:1500] + "\n...\n(full text: https://developer.android.com/studio/terms)", file=sys.stderr)
             if input("Accept the Android SDK License Agreement? [y/N] ").strip().lower() != "y":
                 raise SystemExit("The Android SDK license is required to build.")
         (sdk / "licenses").mkdir(parents=True, exist_ok=True)
