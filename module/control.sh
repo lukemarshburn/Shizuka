@@ -65,7 +65,22 @@ keep_session() {
 }
 allowed() { profile_target_allowed "$1"; }
 
+# A module update or soft reboot can leave a payload bind mount whose source file was
+# replaced (mountinfo shows "//deleted") and that no state file records. Remove only
+# those: they always point into this module's payload directory and can never be stock.
+clear_orphan_mounts() {
+ for orphan_pid in 1 "$(host_zygote)";do
+  [ -n "$orphan_pid" ] && [ -r "/proc/$orphan_pid/mountinfo" ] || continue
+  for orphan_target in "$HAL" "$NATIVE" "$APK";do
+   if "$BB" awk -v t="$orphan_target" '$5==t && $4 ~ /\/payload\/patched-/ && $4 ~ /\/\/deleted$/ {f=1} END {exit !f}' "/proc/$orphan_pid/mountinfo";then
+    nsrun "$orphan_pid" "$BB" umount -l "$orphan_target" 2>/dev/null || true
+    log "removed a stale payload mount left by an earlier install: $orphan_target"
+   fi
+  done
+ done
+}
 check_inputs() {
+ clear_orphan_mounts
  [ -s "$MODDIR/inputs.sha256" ] || fail 'profile missing'
  count=0
  while IFS=' ' read -r digest path; do

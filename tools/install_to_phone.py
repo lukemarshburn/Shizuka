@@ -247,6 +247,10 @@ def pull_inputs(adb, name, data):
 
 def install(adb, module_zip, new_signing_key, assume_yes):
     step("Installing the module with KernelSU")
+    if module_active(adb):
+        # Replacing the module while its payloads are mounted strands those mounts
+        # (the new module has no record of them). Restore stock first.
+        restore_stock(adb, assume_yes)
     remote = f"{TMP}/{module_zip.name}"
     adb.sh(f"rm -rf {TMP}; mkdir -p {TMP}; chmod 0777 {TMP}", root=True)
     adb.push(module_zip, remote)
