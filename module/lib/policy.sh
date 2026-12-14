@@ -62,6 +62,8 @@ start_policy_worker() {
  case "$requested" in false) stop_policy;return $?;;true) ;;*) fail 'invalid QHS setting';;esac
  [ -f "$STATE/active" ] || fail 'module not active'
  require_qhs_backend || return 1
+ # Backends whose QHS needs only the NVM overlay send no host-aware request.
+ if [ "${QHS_HOST_REQUEST:-true}" != true ];then stop_policy;return $?;fi
  if policy_alive && [ -f "$STATE/policy.start" ] && policy_ready;then return 0;fi
  # Replace PID-only replay watchers and incomplete starts before launching another worker.
  stop_policy || return 1

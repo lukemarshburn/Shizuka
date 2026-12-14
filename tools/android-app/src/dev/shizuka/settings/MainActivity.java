@@ -47,6 +47,8 @@ public final class MainActivity extends AppCompatActivity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private JSONObject snapshot = new JSONObject(), controls = new JSONObject();
     private JSONObject playback = new JSONObject(), availability = new JSONObject(), lifecycle = new JSONObject();
+    /** null until read; tri-state so the row can show "Checking". */
+    private Boolean losslessBoost = null;
     private ToolbarLayout toolbar;
     private SettingsFragment fragment;
     private String page = "home", error, errorKind, notice, archiveToSave;
@@ -120,11 +122,12 @@ public final class MainActivity extends AppCompatActivity {
         refreshing = true;
         final long requestGeneration = api.generation();
         workers.execute(() -> {
-            JSONObject fresh = null, caps = null, playing = null, possible = null, life = null;
+            JSONObject fresh = null, caps = null, playing = null, possible = null, life = null; Boolean qhs = null;
             String failed = null, failedKind = null;
             try {
                 fresh = api.json("status", 20);
                 try { life = api.json("control", 20, "state"); } catch (Exception ignored) { }
+                try { qhs = "true".equals(api.call("config", 20, "value", "classic_qhs_host_aware").trim()); } catch (Exception ignored) { }
                 if (full || controls.length() == 0) {
                     caps = api.json("config", 20, "tuning", "capabilities");
                     try { possible = api.json("config", 20, "tuning", "availability"); } catch (Exception ignored) { }
@@ -134,7 +137,7 @@ public final class MainActivity extends AppCompatActivity {
                     catch (Exception e) { playing = object("available", false, "error", clean(e)); }
                 }
             } catch (Exception e) { failed = clean(e); failedKind = e instanceof RootApi.Unavailable ? ((RootApi.Unavailable)e).kind : "connection"; }
-            final JSONObject a = fresh, b = caps, c = playing, d = possible, f = life;
+            final JSONObject a = fresh, b = caps, c = playing, d = possible, f = life; final Boolean g = qhs;
             final String message = failed, kind = failedKind;
             ui.post(() -> {
                 if (isDestroyed() || requestGeneration != api.generation()) return;
@@ -148,6 +151,7 @@ public final class MainActivity extends AppCompatActivity {
                 if (b != null) controls = b;
                 if (d != null) availability = d;
                 if (f != null) lifecycle = f;
+                if (g != null) losslessBoost = g;
                 if (c != null) { playback = c; readSelectedPlayback(); }
                 render();
             });
@@ -302,6 +306,23 @@ public final class MainActivity extends AppCompatActivity {
         if (lifecycle.optBoolean("recovery_pending")) return "Recovery pending · activate to repair";
         return "Inactive (stock Bluetooth)" + (lifecycle.optBoolean("user_verified") && lifecycle.optBoolean("boot_auto") ? " · confirmed earlier, will start on boot" : "");
     }
+    private void toggleLossless() {
+        final boolean enable = !Boolean.TRUE.equals(losslessBoost);
+        new AlertDialog.Builder(this).setTitle(enable ? "Enable aptX Lossless?" : "Disable aptX Lossless?")
+            .setMessage(enable
+                ? "Turns on the Bluetooth chip's high-speed mode (QHS) through a temporary overlay of its configuration file; nothing is written to the phone's firmware. Bluetooth and audio restart (about a minute).\n\nThen play music at 44.1 kHz on a Snapdragon Sound headset."
+                : "Restores the stock Bluetooth chip configuration. Bluetooth and audio restart (about a minute).")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(enable ? "Enable" : "Disable", (d, w) -> perform(enable ? "Enabling aptX Lossless" : "Disabling aptX Lossless", () -> {
+                api.call("config", 20, "set", "classic_qhs_host_aware", enable ? "true" : "false");
+                JSONObject before = api.json("control", 20, "state");
+                if (before.optBoolean("active") || before.optBoolean("recovery_pending")) { api.call("control", 180, "rollback"); Thread.sleep(5000); }
+                api.call("control", 180, "activate", "900");
+                JSONObject after = api.json("control", 20, "state");
+                if (after.optBoolean("user_verified")) api.call("control", 60, "keep-verified");
+                return enable ? "aptX Lossless mode is on. Play music at 44.1 kHz on a Snapdragon Sound headset." : "aptX Lossless mode is off.";
+            })).show();
+    }
     private void activateNow() {
         new AlertDialog.Builder(this).setTitle("Activate aptX Adaptive?")
             .setMessage("Bluetooth and audio restart (about a minute). Keep your headset on and reconnect if it drops. If you have not confirmed this build before, it runs as a 15-minute trial.")
@@ -449,6 +470,9 @@ public final class MainActivity extends AppCompatActivity {
             icon(row(codec, active ? "Re-activate aptX Adaptive" : "Activate aptX Adaptive", "Patch Bluetooth now (restarts Bluetooth and audio)", host::activateNow), R.drawable.ic_row_activate).setEnabled(!host.working);
             if (active && life.optBoolean("trial_armed"))
                 icon(row(codec, "It works \u2014 keep it active", "Stop the trial rollback and auto-activate after reboot", host::confirmWorking), R.drawable.ic_row_confirm).setEnabled(!host.working);
+            icon(row(codec, "aptX Lossless",
+                host.losslessBoost == null ? "Checking" : host.losslessBoost ? "On \u00b7 chip high-speed mode (QHS) enabled" : "Off \u00b7 tap to enable the chip's high-speed mode",
+                host::toggleLossless), R.drawable.ic_row_lossless).setEnabled(!host.working && host.losslessBoost != null);
             PreferenceCategory listening = category(screen, "Listening");
             icon(row(listening, "Playback", host.codecSummary(), () -> host.show("playback")), R.drawable.ic_row_playback);
             icon(row(listening, "Additional delay", "Requested: HQ / Lossless +" + host.requested("adaptive_hq_ttp_delta_ms") + " ms · Adaptive LL +" + host.requested("adaptive_ll_ttp_delta_ms") + " ms", () -> host.show("tuning")), R.drawable.ic_row_delay);

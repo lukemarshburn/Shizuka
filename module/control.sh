@@ -87,6 +87,9 @@ check_payloads() {
  [ "$count" = 4 ] || fail 'incomplete payload manifest'
 }
 qhs_features() {
+ # Profiles whose controller does not report QHS in its vendor feature bytes skip readback;
+ # qhs-nvm.sh still proves the exact overlay is mounted where the controller HAL reads it.
+ [ "${QHS_FEATURES_READBACK:-true}" = true ] || return 0
  "$BB" sh "$MODDIR/config.sh" controller-features > "$STATE/qhs-controller-features.json"
  "$BB" grep -Eq '"local_enabled"[[:space:]]*:[[:space:]]*'"$1"'([,}[:space:]])' "$STATE/qhs-controller-features.json" || fail 'controller QHS local capability readback mismatch'
  case "$1" in true) qhs_hex=$QHS_ENABLED_FEATURES;;false) qhs_hex=$QHS_DISABLED_FEATURES;;*) return 1;;esac
@@ -245,7 +248,9 @@ case "${1:-status}" in
   qhs_enabled=$(extension_value classic_qhs_host_aware)
   if [ "$qhs_enabled" = true ];then
    [ "${QHS_SUPPORTED:-false}" = true ] || fail 'QHS is unsupported by this device backend'
-   [ "$(cat "$STATE/radio-on")" = 1 ] || fail 'QHS activation requires Bluetooth ON for capability readback'
+   if [ "${QHS_FEATURES_READBACK:-true}" = true ];then
+    [ "$(cat "$STATE/radio-on")" = 1 ] || fail 'QHS activation requires Bluetooth ON for capability readback'
+   fi
    "$BB" sh "$MODDIR/qhs-nvm.sh" apply
   fi
   quiesce_radio || fail 'Bluetooth did not enter OFF state before HAL restart'

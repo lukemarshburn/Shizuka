@@ -205,6 +205,21 @@ def match_profile(adb, wanted=None):
     raise Abort("Unsupported firmware. Each firmware needs its own reviewed profile (see docs/PORTING.md).")
 
 
+def cached_inputs(props, wanted=None):
+    """A profile whose every stock file is already in inputs/<profile>/ with the exact hash."""
+    model = props.get("ro.product.model", "").replace("-", "").lower()
+    for name, data in load_profiles():
+        if wanted and name != wanted:
+            continue
+        if not wanted and model and model not in name.replace("-", "").lower():
+            continue
+        folder = ROOT / "inputs" / name
+        if all((folder / t["local_file"]).is_file() and sha256(folder / t["local_file"]) == t["sha256"]
+               for t in data["targets"]):
+            return name, data
+    return None
+
+
 def pull_inputs(adb, name, data):
     step("Copying the stock Bluetooth files from the phone")
     destination = ROOT / "inputs" / name
@@ -418,14 +433,20 @@ def main():
         return
 
     adb = Adb(find_adb(args.yes), args.serial)
-    connect(adb)
+    props = connect(adb)
+    cached = None
     if module_active(adb):
-        restore_stock(adb, args.yes)
-    profile, data = match_profile(adb, args.profile)
+        # Stock copies verified on an earlier run make a rollback unnecessary.
+        cached = cached_inputs(props, args.profile)
+        if cached:
+            say(f"  Shizuka is active; using the verified stock copies in inputs/{cached[0]}.")
+        else:
+            restore_stock(adb, args.yes)
+    profile, data = cached or match_profile(adb, args.profile)
     if args.zip:
         module_zip, new_key = Path(args.zip).resolve(), False
     else:
-        inputs = pull_inputs(adb, profile, data)
+        inputs = ROOT / "inputs" / profile if cached else pull_inputs(adb, profile, data)
         if args.container or sys.platform == "darwin":
             module_zip, new_key = build_in_container(profile, inputs, args.yes)
         elif sys.platform == "linux":

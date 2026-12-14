@@ -87,8 +87,11 @@ class Profiles(unittest.TestCase):
         self.assertEqual(
             set(values[5:8]) | {"runtime.prop"}, set(profile.data["payloads"].values())
         )
-        self.assertEqual(values[8], "false")
+        # QHS on ganges: NVM overlay only, no feature readback or host-aware request.
+        self.assertEqual(values[8], "true")
         self.assertTrue(values[9].startswith("android.hardware.bluetooth.audio."))
+        qhs = subprocess.check_output(["sh", "-c", f'. "{backend}"\nprintf "%s\\n" "$QHS_FEATURES_READBACK" "$QHS_HOST_REQUEST" "$QHS_NVM_PATH"\n'], text=True).split()
+        self.assertEqual(qhs, ["false", "false", "/vendor/firmware/gngbtnv20.b3f"])
         layout = layout_for(profile)
         self.assertEqual(
             {name for name, _ in layout.spec.values()},

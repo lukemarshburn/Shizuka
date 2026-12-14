@@ -18,8 +18,22 @@ AUDIO_HAL_FACTORY=android.hardware.bluetooth.audio.IBluetoothAudioProviderFactor
 NATIVE_LABEL=u:object_r:system_lib_file:s0
 HAL_LABEL=u:object_r:vendor_file:s0
 APK_LABEL=u:object_r:system_file:s0
-# Controller (ganges SoC) has no reviewed QHS NVM/firmware contract.
-QHS_SUPPORTED=false
+# QHS (needed for real aptX Lossless): a two-bit overlay of the ganges NVM, the same two
+# settings the S25 backend enables on Hamilton (tag 161 byte 0 = 0x03, tag 162 byte 0 = 0x01;
+# identified from Samsung's Hamilton hmtnv20.b39). Tested on device with a MOMENTUM 5: the
+# receiver reported Lossless with the overlay and Adaptive without it. Ganges does not
+# report the change in its vendor feature bytes, so there is no capability readback, and the
+# Hamilton host-aware request is not sent (it was not needed).
+QHS_SUPPORTED=true
+QHS_FEATURES_READBACK=false
+QHS_HOST_REQUEST=false
+QHS_SOC=ganges
+QHS_NVM_PATH=/vendor/firmware/gngbtnv20.b3f
+QHS_FIRMWARE_PATH=/vendor/firmware/gngbtfw20.mbn
+QHS_NVM_ORIGINAL=54d58e8511412ab8ce4e205884b55883e9975ff719e8436fdd1899041715d20d
+QHS_NVM_PATCHED=ef9f2bb033cb6ad7f7c359c2db35eea8fdd25a4d3bfdb01f5ab2e142f422f742
+QHS_FIRMWARE_SHA=cd5c09111c208fe40b95427758915e3d5a75bb7c82572addadc7c79a7c1a432b
+QHS_HAL_PID_PROPERTY=init.svc_debug_pid.vendor.bluetooth-aidl-qti
 
 profile_target_allowed() {
  case "$1" in "$NATIVE"|"$HAL"|"$APK"|"$OFFLOAD"|"$FRAMEWORK") return 0;;*) return 1;;esac
@@ -69,4 +83,13 @@ profile_tuning_availability() {
  cat <<'JSON'
 {"schema":1,"runtime_apply_supported":false,"status":"unsupported","reason":"No DSP tuning provider is reviewed for this firmware.","scope":"additional_ttp","codec_selection_available":true}
 JSON
+}
+profile_prepare_qhs_candidate() {
+ printf '\003' | "$BB" dd of="$1" bs=1 seek=4348 conv=notrunc 2>/dev/null || return 1
+ printf '\001' | "$BB" dd of="$1" bs=1 seek=4486 conv=notrunc 2>/dev/null
+}
+profile_verify_controller_firmware() {
+ [ "$(getprop persist.vendor.qcom.bluetooth.soc)" = "$QHS_SOC" ] || return 1
+ actual=$("$BB" sha256sum "$QHS_FIRMWARE_PATH") || return 1
+ [ "${actual%% *}" = "$QHS_FIRMWARE_SHA" ]
 }

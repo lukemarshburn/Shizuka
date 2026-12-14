@@ -20,7 +20,7 @@ aptX Adaptive on the Samsung Galaxy S26 Ultra (SM-S948U1, firmware S948U1UEU5BZJ
 
 Bluetooth extensions with shared Android settings/status tools and explicit, verified native device backends. Codec selection, sample rate, bit depth, preferred transport and device permissions follow Android's Bluetooth state. The module no longer replays a private 48 kHz/HQ preference when devices connect.
 
-Native backends are tied to exact stock hashes. Supported: **SM-S948U1 / S948U1UEU5BZJA (Galaxy S26 Ultra)**, the default, and the original **SM-S931Z / S931ZSCU1DZIF (Galaxy S25)**. On the S26 Ultra, private aptX LL, QHS and the DSP diagnostics/TTP experiments are not ported; the sections below that mention DZIF apply to the S25 only. Portable Android tools can be built without Samsung binaries; native support for another phone requires a reviewed backend. See [porting](docs/PORTING.md).
+Native backends are tied to exact stock hashes. Supported: **SM-S948U1 / S948U1UEU5BZJA (Galaxy S26 Ultra)**, the default, and the original **SM-S931Z / S931ZSCU1DZIF (Galaxy S25)**. On the S26 Ultra, QHS for aptX Lossless is ported (see below); private aptX LL and the DSP diagnostics/TTP experiments are not; the sections below that mention DZIF apply to the S25 only. Portable Android tools can be built without Samsung binaries; native support for another phone requires a reviewed backend. See [porting](docs/PORTING.md).
 
 ## ⚙️ Settings
 
@@ -55,6 +55,12 @@ After the reboot, open KernelSU → Modules → Shizuka → **Action**, tap **Ac
 Options: `--yes` (no questions), `--no-install` (build only), `--zip FILE` (install a ZIP you already built), `--serial ID`.
 
 `tools/make_release.py` can still turn a build into a delta-only `-release.zip` that contains no Samsung files, for sharing with someone on the same firmware.
+
+## 🎧 aptX Lossless (S26 Ultra)
+
+Real aptX Lossless needs the Bluetooth chip's high-speed mode (QHS), which is off on the stock S26 Ultra. In the Shizuka app, tap **aptX Lossless** to turn it on: the module overlays two settings in the chip's configuration file (`gngbtnv20.b3f`, setting 161 byte 0 → `03`, setting 162 byte 0 → `01`, the same two settings the S25 backend enables). Nothing is written to the phone's firmware; rollback or a reboot restores the stock file.
+
+Use a Snapdragon Sound headset with aptX Lossless and play music at 44.1 kHz. Tested with a Sennheiser MOMENTUM 5: Smart Control Plus showed **Lossless** with the setting on and **Adaptive** with it off. The phone's feature report does not change on this chip, so the module cannot confirm it by itself; check your headset's app.
 
 ## 🛠️ Build
 

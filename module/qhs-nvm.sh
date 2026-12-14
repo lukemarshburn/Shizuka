@@ -1,6 +1,7 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Opt-in, exact DZIF Hamilton NVM two-bit overlay. Never modifies vendor storage.
+# Opt-in, exact-profile two-bit controller NVM overlay (Hamilton on the S25, ganges on the
+# S26 Ultra). Never modifies vendor storage.
 set -eu
 MODDIR=${0%/*}
 BB=/data/adb/ksu/bin/busybox

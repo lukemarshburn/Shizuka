@@ -274,5 +274,20 @@ case remove in remove)
             subprocess.run(["sh", "-n", str(P / "module" / n)], check=True)
 
 
+
+class GangesCandidate(unittest.TestCase):
+    def test_s948u1_candidate_sets_only_the_two_tested_bytes(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        backend = root / "module/profiles/samsung-sm-s948u1-bzja.sh"
+        with tempfile.TemporaryDirectory() as d:
+            f = pathlib.Path(d) / "nvm"
+            f.write_bytes(bytes(5000))
+            bb = pathlib.Path(d) / "bb"
+            bb.write_text('#!/bin/sh\nexec "$@"\n'); bb.chmod(0o755)
+            subprocess.run(["sh", "-c", f'. "{backend}"; BB="{bb}"; profile_prepare_qhs_candidate "$1"', "sh", str(f)], check=True)
+            data = f.read_bytes()
+            changed = {i: data[i] for i in range(len(data)) if data[i]}
+            self.assertEqual(changed, {4348: 3, 4486: 1})
+
 if __name__ == "__main__":
     unittest.main()
