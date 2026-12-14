@@ -320,8 +320,29 @@ public final class MainActivity extends AppCompatActivity {
                 api.call("control", 180, "activate", "900");
                 JSONObject after = api.json("control", 20, "state");
                 if (after.optBoolean("user_verified")) api.call("control", 60, "keep-verified");
-                return enable ? "aptX Lossless mode is on. Play music at 44.1 kHz on a Snapdragon Sound headset." : "aptX Lossless mode is off.";
+                if (!enable) return "aptX Lossless mode is off.";
+                return selectLosslessCodec()
+                    ? "aptX Lossless is on and selected. It reaches Lossless after about 30 seconds of music."
+                    : "aptX Lossless mode is on. Connect your headset, then tap \u201cPlay in aptX Lossless\u201d.";
             })).show();
+    }
+    /** Lossless only runs at 44.1 kHz; select the aptX Lossless codec on the active headset. */
+    private boolean selectLosslessCodec() {
+        try {
+            for (int attempt = 0; attempt < 10; attempt++) {
+                try {
+                    JSONObject result = api.json("playback", 30, "select", "active", "lossless", "hq", "44100", "16");
+                    if (result.optBoolean("submitted")) return true;
+                } catch (Exception notYet) { }
+                Thread.sleep(2000);
+            }
+        } catch (InterruptedException stop) { Thread.currentThread().interrupt(); }
+        return false;
+    }
+    private void playLossless() {
+        perform("Selecting aptX Lossless", () -> selectLosslessCodec()
+            ? "aptX Lossless selected (44.1 kHz). It reaches Lossless after about 30 seconds of music."
+            : "No connected headset offers aptX Lossless.");
     }
     private void activateNow() {
         new AlertDialog.Builder(this).setTitle("Activate aptX Adaptive?")
@@ -473,6 +494,8 @@ public final class MainActivity extends AppCompatActivity {
             icon(row(codec, "aptX Lossless",
                 host.losslessBoost == null ? "Checking" : host.losslessBoost ? "On \u00b7 chip high-speed mode (QHS) enabled" : "Off \u00b7 tap to enable the chip's high-speed mode",
                 host::toggleLossless), R.drawable.ic_row_lossless).setEnabled(!host.working && host.losslessBoost != null);
+            if (Boolean.TRUE.equals(host.losslessBoost) && active)
+                icon(row(codec, "Play in aptX Lossless", "Switch the connected headset to aptX Lossless (44.1 kHz)", host::playLossless), R.drawable.ic_row_playback).setEnabled(!host.working);
             PreferenceCategory listening = category(screen, "Listening");
             icon(row(listening, "Playback", host.codecSummary(), () -> host.show("playback")), R.drawable.ic_row_playback);
             icon(row(listening, "Additional delay", "Requested: HQ / Lossless +" + host.requested("adaptive_hq_ttp_delta_ms") + " ms · Adaptive LL +" + host.requested("adaptive_ll_ttp_delta_ms") + " ms", () -> host.show("tuning")), R.drawable.ic_row_delay);

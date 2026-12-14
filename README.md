@@ -60,7 +60,7 @@ Options: `--yes` (no questions), `--no-install` (build only), `--zip FILE` (inst
 
 Real aptX Lossless needs the Bluetooth chip's high-speed mode (QHS), which is off on the stock S26 Ultra. In the Shizuka app, tap **aptX Lossless** to turn it on: the module overlays two settings in the chip's configuration file (`gngbtnv20.b3f`, setting 161 byte 0 → `03`, setting 162 byte 0 → `01`, the same two settings the S25 backend enables). Nothing is written to the phone's firmware; rollback or a reboot restores the stock file.
 
-Use a Snapdragon Sound headset with aptX Lossless and play music at 44.1 kHz. Tested with a Sennheiser MOMENTUM 5: Smart Control Plus showed **Lossless** with the setting on and **Adaptive** with it off. The phone's feature report does not change on this chip, so the module cannot confirm it by itself; check your headset's app.
+Use a Snapdragon Sound headset with aptX Lossless. Lossless only runs at 44.1 kHz: turning the switch on also selects **aptX Lossless** on the connected headset, and **Play in aptX Lossless** does it again after the headset reconnects (it may come back at 96 kHz Adaptive). It steps up to Lossless after about 30 seconds of music. Tested with a Sennheiser MOMENTUM 5: Smart Control Plus showed **Lossless** with the setting on and **Adaptive** with it off. The phone's feature report does not change on this chip, so the module cannot confirm it by itself; check your headset's app.
 
 ## 🛠️ Build
 
